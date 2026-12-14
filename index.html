@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyboard Pro Tester | 專業鍵盤測試套件</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- SheetJS (Excel 匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- html2canvas & jsPDF (PNG 與 PDF 匯出) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 鍵盤按鍵基礎樣式 */
+    .key-cap {
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 1px solid #475569;
+      border-bottom: 4px solid #0f172a;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 46px;
+      transition: all 0.06s ease;
+      position: relative;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+
+    /* 曾經測試通過的按鍵（留下微亮標記） */
+    .key-cap.tested {
+      border-color: #0284c7;
+      background: linear-gradient(180deg, #1e3a5f 0%, #172554 100%);
+      color: #7dd3fc;
+    }
+
+    /* 正在按下的按鍵（高亮發光效果） */
+    .key-cap.active {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+      color: #ffffff !important;
+      border-color: #bae6fd !important;
+      border-bottom-width: 1px;
+      transform: translateY(3px);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.9), inset 0 0 8px rgba(255,255,255,0.6) !important;
+      z-index: 10;
+    }
+
+    /* 畫布文字彈出動畫 */
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .char-pop {
+      animation: popIn 0.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== 登入畫面 ==================== -->
+  <div id="login-screen" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-8">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-400 text-3xl mb-4">
+          <i class="fa-regular fa-keyboard"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-white tracking-tight">Keyboard Test Suite</h1>
+        <p class="text-slate-400 text-sm mt-1">請使用已註冊的 Firebase 授權帳號登入</p>
+      </div>
+
+      <form id="login-form" class="space-y-5">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">電子郵件 Email</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+              <i class="fa-solid fa-envelope"></i>
+            </span>
+            <input type="email" id="login-email" required placeholder="engineer@company.com"
+              class="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:outline-none focus:border-sky-500 transition" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">密碼 Password</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+              <i class="fa-solid fa-lock"></i>
+            </span>
+            <input type="password" id="login-password" required placeholder="••••••••"
+              class="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:outline-none focus:border-sky-500 transition" />
+          </div>
+        </div>
+
+        <div id="login-error" class="hidden text-rose-400 text-xs bg-rose-950/50 border border-rose-800/60 rounded-lg p-3"></div>
+
+        <button type="submit" id="login-btn"
+          class="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg shadow-lg shadow-sky-600/20 transition flex items-center justify-center gap-2">
+          <span>登入系統</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 主應用程式 ==================== -->
+  <div id="app-container" class="hidden flex-1 flex flex-col">
+    
+    <!-- 頂部狀態與導覽列 -->
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        
+        <!-- Logo & 分頁切換 -->
+        <div class="flex items-center gap-6">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-keyboard text-sky-400 text-xl"></i>
+            <span class="font-bold text-lg tracking-tight hidden sm:inline">KB<span class="text-sky-400">Tester</span></span>
+          </div>
+
+          <nav class="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
+            <button id="tab-btn-test" onclick="switchTab('test')"
+              class="px-4 py-1.5 rounded-md text-sm font-semibold transition bg-sky-600 text-white shadow">
+              <i class="fa-solid fa-vial mr-1.5"></i>頁面一：鍵盤測試
+            </button>
+            <button id="tab-btn-history" onclick="switchTab('history')"
+              class="px-4 py-1.5 rounded-md text-sm font-semibold transition text-slate-400 hover:text-white">
+              <i class="fa-solid fa-clock-rotate-left mr-1.5"></i>頁面二：歷史測試報表
+            </button>
+          </nav>
+        </div>
+
+        <!-- 連線狀況 & 上次儲存時間 & 登出 -->
+        <div class="flex items-center gap-4 text-xs">
+          <!-- Firebase 連線指示燈 -->
+          <div id="connection-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950 border border-slate-800">
+            <span id="conn-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="conn-text" class="font-medium text-slate-300">連線檢查中...</span>
+          </div>
+
+          <!-- 上次儲存時間 -->
+          <div class="hidden md:flex items-center gap-1.5 text-slate-400 bg-slate-950 px-3 py-1.5 rounded-full border border-slate-800">
+            <i class="fa-solid fa-cloud-arrow-up text-sky-400"></i>
+            <span>上次儲存：</span>
+            <span id="last-saved-time" class="mono text-slate-200 font-semibold">尚未儲存</span>
+          </div>
+
+          <!-- 使用者與登出 -->
+          <div class="flex items-center gap-2 border-l border-slate-800 pl-4">
+            <span id="user-email-display" class="text-slate-400 hidden lg:inline truncate max-w-[150px]"></span>
+            <button id="logout-btn" title="登出"
+              class="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- ==================== 頁面一：鍵盤測試 ==================== -->
+    <main id="page-test" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+      
+      <!-- 上半部：單字即時覆寫畫布 + 多鍵狀態 + 測試結果存檔區 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 單字顯示畫布 (佔 7 欄) -->
+        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden shadow-xl">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+              <i class="fa-solid fa-display text-sky-400"></i>
+              即時輸入畫布（自動抹除上一個字）
+            </span>
+            <span id="key-code-badge" class="mono text-xs px-2.5 py-1 rounded bg-slate-950 text-sky-400 border border-slate-800">
+              Code: --
+            </span>
+          </div>
+
+          <!-- 核心畫布區：打下一個字會自動抹除上一個字 -->
+          <div class="my-6 h-36 bg-slate-950/90 border-2 border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center relative">
+            <div id="live-char-canvas" class="mono text-6xl sm:text-7xl font-bold text-white tracking-wider">
+              <span class="text-slate-600 text-2xl font-normal">請按任意鍵開始測試...</span>
+            </div>
+          </div>
+
+          <!-- 多鍵同時輸入指示器 (N-Key Rollover) -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-slate-400">目前同時按住按鍵 (<span id="active-count" class="text-sky-400 font-bold">0</span>)：</span>
+              <div id="active-keys-list" class="flex flex-wrap gap-1.5 min-h-[24px]">
+                <span class="text-xs text-slate-600 italic">無</span>
+              </div>
+            </div>
+            <button onclick="resetCurrentKeyboard()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+              <i class="fa-solid fa-rotate-left mr-1"></i>清除按鍵亮燈紀錄
+            </button>
+          </div>
+        </div>
+
+        <!-- 右側：測試統計與完成判定儲存面板 (佔 5 欄) -->
+        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2 mb-4">
+              <i class="fa-solid fa-clipboard-check text-emerald-400"></i>
+              本次鍵盤測試進度與判定
+            </h2>
+
+            <!-- 數據指標 -->
+            <div class="grid grid-cols-3 gap-3 mb-5">
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                <div class="text-xs text-slate-400">已觸發鍵數</div>
+                <div class="mono text-xl font-bold text-sky-400 mt-1"><span id="stat-tested-count">0</span> / <span id="stat-total-keys">87</span></div>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                <div class="text-xs text-slate-400">總敲擊次數</div>
+                <div id="stat-total-presses" class="mono text-xl font-bold text-white mt-1">0</div>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                <div class="text-xs text-slate-400">最大多鍵同時</div>
+                <div id="stat-max-nkro" class="mono text-xl font-bold text-amber-400 mt-1">0</div>
+              </div>
+            </div>
+
+            <!-- 裝置備註欄位 -->
+            <div class="mb-4">
+              <label class="block text-xs font-medium text-slate-400 mb-1.5">測試鍵盤型號 / 備註說明</label>
+              <input type="text" id="test-device-note" placeholder="例如：Logitech MX Keys / 產線第3站測試"
+                class="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-sky-500" />
+            </div>
+          </div>
+
+          <!-- 判定按鈕：測試成功 / 測試失敗 (寫入歷史報表並即時存檔) -->
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <button onclick="recordFinalResult('測試成功')"
+              class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-circle-check"></i>
+              判定：測試成功
+            </button>
+            <button onclick="recordFinalResult('測試失敗')"
+              class="py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-circle-xmark"></i>
+              判定：測試失敗
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 下半部：模擬實體鍵盤 (TKL 87鍵標準配置，支援多鍵高亮) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl overflow-x-auto">
+        <div class="min-w-[920px] flex gap-4">
+          
+          <!-- 主鍵區 (60% + F功能列) -->
+          <div class="flex-1 flex flex-col gap-2" id="kb-main-section"></div>
+
+          <!-- 編輯控制鍵 + 方向鍵區 -->
+          <div class="w-[156px] flex flex-col gap-2" id="kb-nav-section"></div>
+
+        </div>
+      </div>
+
+    </main>
+
+    <!-- ==================== 頁面二：歷史測試報表 ==================== -->
+    <main id="page-history" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+      
+      <!-- 報表控制與一鍵匯出工具列 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-file-invoice text-sky-400"></i>
+            鍵盤歷史測試結果總報表
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">所有資料皆與 Firebase Realtime Database 即時同步</p>
+        </div>
+
+        <!-- 一鍵匯出按鈕群組 (PDF / EXCEL / PNG) -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="exportReport('excel')"
+            class="px-4 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 text-sm font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-file-excel"></i>
+            匯出 EXCEL
+          </button>
+          <button onclick="exportReport('pdf')"
+            class="px-4 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/50 text-rose-300 text-sm font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-file-pdf"></i>
+            匯出 PDF
+          </button>
+          <button onclick="exportReport('png')"
+            class="px-4 py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/50 text-sky-300 text-sm font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-image"></i>
+            匯出 PNG
+          </button>
+        </div>
+      </div>
+
+      <!-- 匯出擷取目標區塊 (包含摘要統計卡片 + 完整歷史明細表) -->
+      <div id="export-capture-area" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+        
+        <!-- 報表標題與匯出時間戳記 -->
+        <div class="flex flex-wrap items-center justify-between border-b border-slate-800 pb-4">
+          <div>
+            <h3 class="text-xl font-bold text-white">鍵盤品質測試檢驗報表 (Keyboard QA Report)</h3>
+            <p class="text-xs text-slate-400 mt-1">測試人員帳號：<span id="report-user-email" class="text-slate-200"></span></p>
+          </div>
+          <div class="text-right text-xs text-slate-400">
+            <div>報表產生時間：<span id="report-generated-time" class="mono text-slate-200"></span></div>
+            <div class="mt-1">雲端最後同步：<span id="report-last-sync" class="mono text-sky-400"></span></div>
+          </div>
+        </div>
+
+        <!-- 歷史統計摘要卡片 -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">總測試次數</div>
+            <div id="summary-total" class="mono text-2xl font-bold text-white mt-1">0</div>
+          </div>
+          <div class="bg-slate-950 border border-emerald-900/50 rounded-xl p-4">
+            <div class="text-xs text-emerald-400">測試成功 (PASS)</div>
+            <div id="summary-pass" class="mono text-2xl font-bold text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="bg-slate-950 border border-rose-900/50 rounded-xl p-4">
+            <div class="text-xs text-rose-400">測試失敗 (FAIL)</div>
+            <div id="summary-fail" class="mono text-2xl font-bold text-rose-400 mt-1">0</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">整體良率</div>
+            <div id="summary-rate" class="mono text-2xl font-bold text-sky-400 mt-1">0.0%</div>
+          </div>
+        </div>
+
+        <!-- 歷史測試紀錄表格 -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table id="history-table" class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-950 text-slate-400 text-xs uppercase border-b border-slate-800">
+                <th class="py-3.5 px-4 font-semibold"># 序號</th>
+                <th class="py-3.5 px-4 font-semibold">測試日期時間</th>
+                <th class="py-3.5 px-4 font-semibold">測試判定結果</th>
+                <th class="py-3.5 px-4 font-semibold">觸發鍵數</th>
+                <th class="py-3.5 px-4 font-semibold">總敲擊數</th>
+                <th class="py-3.5 px-4 font-semibold">最大多鍵(NKRO)</th>
+                <th class="py-3.5 px-4 font-semibold">鍵盤型號 / 備註</th>
+                <th class="py-3.5 px-4 font-semibold text-right no-export">操作</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-800/80 text-sm">
+              <tr>
+                <td colspan="8" class="py-8 text-center text-slate-500">載入歷史測試資料中...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Toast 通知提示 -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- ==================== Firebase & 應用程式邏輯 ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
+    import { 
+      getAuth, 
+      signInWithEmailAndPassword, 
+      onAuthStateChanged, 
+      signOut 
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { 
+      getDatabase, 
+      ref, 
+      set, 
+      push, 
+      remove, 
+      onValue, 
+      serverTimestamp 
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // 1. 您的 Firebase 設定金鑰
+    const firebaseConfig = {
+      apiKey: "AIzaSyDisiHz_BgfIB7oDAuGT5gRPkoXsS-YRlk",
+      authDomain: "keyboardtest-d74ee.firebaseapp.com",
+      databaseURL: "https://keyboardtest-d74ee-default-rtdb.firebaseio.com",
+      projectId: "keyboardtest-d74ee",
+      storageBucket: "keyboardtest-d74ee.firebasestorage.app",
+      messagingSenderId: "246549615007",
+      appId: "1:246549615007:web:ffbd12f4b093d213d56daa",
+      measurementId: "G-RT9GLM0Z6X"
+    };
+
+    // 初始化 Firebase
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // 全域狀態變數
+    let currentUser = null;
+    let isConnected = false;
+    let activeKeys = new Map(); // code -> displayLabel
+    let testedKeys = new Set(); // 已測試過的 key code
+    let totalPresses = 0;
+    let maxNkro = 0;
+    let historyRecords = [];
+    let liveSyncTimer = null;
+
+    // 時間格式化工具
+    function formatDateTime(dateObj = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+    }
+
+    // Toast 提示訊息
+    window.showToast = (msg, type = 'info') => {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-900/95 border-emerald-500 text-emerald-100',
+        error: 'bg-rose-900/95 border-rose-500 text-rose-100',
+        info: 'bg-slate-800/95 border-sky-500 text-slate-100'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center gap-2 transition-all duration-300 ${colors[type]}`;
+      el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info'}"></i><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    };
+
+    // ==================== 4. 監聽 Firebase 連線狀況 ====================
+    const connectedRef = ref(db, ".info/connected");
+    onValue(connectedRef, (snap) => {
+      isConnected = snap.val() === true;
+      const dot = document.getElementById('conn-dot');
+      const text = document.getElementById('conn-text');
+      if (isConnected) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+        text.textContent = "雲端已連線 (即時同步)";
+        text.className = "font-medium text-emerald-400";
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping";
+        text.textContent = "離線中 (等待重連)";
+        text.className = "font-medium text-rose-400";
+      }
+    });
+
+    // ==================== 3. Firebase Email/Password 登入控制 ====================
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn = document.getElementById('login-btn');
+
+      loginError.classList.add('hidden');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 驗證中...';
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        showToast('登入成功！歡迎使用鍵盤測試套件', 'success');
+      } catch (err) {
+        loginError.classList.remove('hidden');
+        loginError.textContent = `登入失敗：帳號或密碼錯誤 (${err.code})`;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>登入系統</span><i class="fa-solid fa-arrow-right"></i>';
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      signOut(auth);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-container').classList.remove('hidden');
+        document.getElementById('user-email-display').textContent = user.email;
+        document.getElementById('report-user-email').textContent = user.email;
+        initUserDatabaseListeners(user.uid);
+      } else {
+        currentUser = null;
+        document.getElementById('login-screen').classList.remove('hidden');
+        document.getElementById('app-container').classList.add('hidden');
+      }
+    });
+
+    // ==================== 5 & 6. 即時儲存至 Firebase Realtime Database ====================
+    function updateLastSavedDisplay(timeStr) {
+      document.getElementById('last-saved-time').textContent = timeStr;
+      document.getElementById('report-last-sync').textContent = timeStr;
+    }
+
+    // 即時同步當前按鍵測試草稿狀態到 Firebase
+    function syncLiveSessionToFirebase(lastChar = '') {
+      if (!currentUser) return;
+      const nowStr = formatDateTime();
+      const sessionRef = ref(db, `users/${currentUser.uid}/liveSession`);
+      set(sessionRef, {
+        testedKeys: Array.from(testedKeys),
+        totalPresses: totalPresses,
+        maxNkro: maxNkro,
+        lastPressedChar: lastChar,
+        updatedAt: nowStr,
+        timestamp: serverTimestamp()
+      }).then(() => {
+        updateLastSavedDisplay(nowStr);
+      }).catch((err) => {
+        console.error("即時儲存失敗:", err);
+      });
+    }
+
+    // 載入使用者歷史測試資料與上次工作階段
+    function initUserDatabaseListeners(uid) {
+      // 監聽上次儲存的工作階段時間與狀態
+      const sessionRef = ref(db, `users/${uid}/liveSession`);
+      onValue(sessionRef, (snapshot) => {
+        const data = snapshot.val();
+        if (data && data.updatedAt) {
+          updateLastSavedDisplay(data.updatedAt);
+          // 僅在剛登入且目前本地尚未操作時還原已測試按鍵亮燈
+          if (testedKeys.size === 0 && Array.isArray(data.testedKeys)) {
+            data.testedKeys.forEach(code => {
+              testedKeys.add(code);
+              const el = document.querySelector(`[data-code="${code}"]`);
+              if (el) el.classList.add('tested');
+            });
+            totalPresses = data.totalPresses || 0;
+            maxNkro = data.maxNkro || 0;
+            updateStatsUI();
+          }
+        }
+      });
+
+      // 監聽歷史測試報表紀錄
+      const historyRef = ref(db, `users/${uid}/testHistory`);
+      onValue(historyRef, (snapshot) => {
+        const raw = snapshot.val();
+        historyRecords = [];
+        if (raw) {
+          Object.entries(raw).forEach(([id, val]) => {
+            historyRecords.push({ id, ...val });
+          });
+          // 依時間新到舊排序
+          historyRecords.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        }
+        renderHistoryTable();
+      });
+    }
+
+    // ==================== 7. 頁面一：模擬鍵盤結構與互動邏輯 ====================
+    const mainRows = [
+      [
+        { code: 'Escape', label: 'Esc', w: 'w-12' },
+        { spacer: 'w-6' },
+        { code: 'F1', label: 'F1', w: 'w-11' }, { code: 'F2', label: 'F2', w: 'w-11' },
+        { code: 'F3', label: 'F3', w: 'w-11' }, { code: 'F4', label: 'F4', w: 'w-11' },
+        { spacer: 'w-4' },
+        { code: 'F5', label: 'F5', w: 'w-11' }, { code: 'F6', label: 'F6', w: 'w-11' },
+        { code: 'F7', label: 'F7', w: 'w-11' }, { code: 'F8', label: 'F8', w: 'w-11' },
+        { spacer: 'w-4' },
+        { code: 'F9', label: 'F9', w: 'w-11' }, { code: 'F10', label: 'F10', w: 'w-11' },
+        { code: 'F11', label: 'F11', w: 'w-11' }, { code: 'F12', label: 'F12', w: 'w-11' }
+      ],
+      [
+        { code: 'Backquote', label: '` ~', w: 'w-11' },
+        { code: 'Digit1', label: '1 !', w: 'w-11' }, { code: 'Digit2', label: '2 @', w: 'w-11' },
+        { code: 'Digit3', label: '3 #', w: 'w-11' }, { code: 'Digit4', label: '4 $', w: 'w-11' },
+        { code: 'Digit5', label: '5 %', w: 'w-11' }, { code: 'Digit6', label: '6 ^', w: 'w-11' },
+        { code: 'Digit7', label: '7 &', w: 'w-11' }, { code: 'Digit8', label: '8 *', w: 'w-11' },
+        { code: 'Digit9', label: '9 (', w: 'w-11' }, { code: 'Digit0', label: '0 )', w: 'w-11' },
+        { code: 'Minus', label: '- _', w: 'w-11' }, { code: 'Equal', label: '= +', w: 'w-11' },
+        { code: 'Backspace', label: 'Backspace', w: 'flex-1' }
+      ],
+      [
+        { code: 'Tab', label: 'Tab', w: 'w-16' },
+        { code: 'KeyQ', label: 'Q', w: 'w-11' }, { code: 'KeyW', label: 'W', w: 'w-11' },
+        { code: 'KeyE', label: 'E', w: 'w-11' }, { code: 'KeyR', label: 'R', w: 'w-11' },
+        { code: 'KeyT', label: 'T', w: 'w-11' }, { code: 'KeyY', label: 'Y', w: 'w-11' },
+        { code: 'KeyU', label: 'U', w: 'w-11' }, { code: 'KeyI', label: 'I', w: 'w-11' },
+        { code: 'KeyO', label: 'O', w: 'w-11' }, { code: 'KeyP', label: 'P', w: 'w-11' },
+        { code: 'BracketLeft', label: '[ {', w: 'w-11' }, { code: 'BracketRight', label: '] }', w: 'w-11' },
+        { code: 'Backslash', label: '\\ |', w: 'flex-1' }
+      ],
+      [
+        { code: 'CapsLock', label: 'Caps Lock', w: 'w-20' },
+        { code: 'KeyA', label: 'A', w: 'w-11' }, { code: 'KeyS', label: 'S', w: 'w-11' },
+        { code: 'KeyD', label: 'D', w: 'w-11' }, { code: 'KeyF', label: 'F', w: 'w-11' },
+        { code: 'KeyG', label: 'G', w: 'w-11' }, { code: 'KeyH', label: 'H', w: 'w-11' },
+        { code: 'KeyJ', label: 'J', w: 'w-11' }, { code: 'KeyK', label: 'K', w: 'w-11' },
+        { code: 'KeyL', label: 'L', w: 'w-11' }, { code: 'Semicolon', label: '; :', w: 'w-11' },
+        { code: 'Quote', label: '\' "', w: 'w-11' },
+        { code: 'Enter', label: 'Enter', w: 'flex-1' }
+      ],
+      [
+        { code: 'ShiftLeft', label: 'Shift', w: 'w-24' },
+        { code: 'KeyZ', label: 'Z', w: 'w-11' }, { code: 'KeyX', label: 'X', w: 'w-11' },
+        { code: 'KeyC', label: 'C', w: 'w-11' }, { code: 'KeyV', label: 'V', w: 'w-11' },
+        { code: 'KeyB', label: 'B', w: 'w-11' }, { code: 'KeyN', label: 'N', w: 'w-11' },
+        { code: 'KeyM', label: 'M', w: 'w-11' }, { code: 'Comma', label: ', <', w: 'w-11' },
+        { code: 'Period', label: '. >', w: 'w-11' }, { code: 'Slash', label: '/ ?', w: 'w-11' },
+        { code: 'ShiftRight', label: 'Shift', w: 'flex-1' }
+      ],
+      [
+        { code: 'ControlLeft', label: 'Ctrl', w: 'w-14' },
+        { code: 'MetaLeft', label: 'Win', w: 'w-14' },
+        { code: 'AltLeft', label: 'Alt', w: 'w-14' },
+        { code: 'Space', label: 'Space', w: 'flex-1' },
+        { code: 'AltRight', label: 'Alt', w: 'w-14' },
+        { code: 'MetaRight', label: 'Win', w: 'w-14' },
+        { code: 'ContextMenu', label: 'Menu', w: 'w-14' },
+        { code: 'ControlRight', label: 'Ctrl', w: 'w-14' }
+      ]
+    ];
+
+    const navRows = [
+      [
+        { code: 'PrintScreen', label: 'PrtSc', w: 'flex-1' },
+        { code: 'ScrollLock', label: 'ScrLk', w: 'flex-1' },
+        { code: 'Pause', label: 'Pause', w: 'flex-1' }
+      ],
+      [
+        { code: 'Insert', label: 'Ins', w: 'flex-1' },
+        { code: 'Home', label: 'Home', w: 'flex-1' },
+        { code: 'PageUp', label: 'PgUp', w: 'flex-1' }
+      ],
+      [
+        { code: 'Delete', label: 'Del', w: 'flex-1' },
+        { code: 'End', label: 'End', w: 'flex-1' },
+        { code: 'PageDown', label: 'PgDn', w: 'flex-1' }
+      ],
+      [ { spacer: 'h-[46px]' } ], // 空白列對齊
+      [
+        { spacer: 'flex-1' },
+        { code: 'ArrowUp', label: '↑', w: 'flex-1' },
+        { spacer: 'flex-1' }
+      ],
+      [
+        { code: 'ArrowLeft', label: '←', w: 'flex-1' },
+        { code: 'ArrowDown', label: '↓', w: 'flex-1' },
+        { code: 'ArrowRight', label: '→', w: 'flex-1' }
+      ]
+    ];
+
+    function renderKeyboard() {
+      const mainContainer = document.getElementById('kb-main-section');
+      const navContainer = document.getElementById('kb-nav-section');
+      let totalKeyCount = 0;
+
+      const buildRows = (rows, target) => {
+        rows.forEach(row => {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'flex gap-1.5 w-full';
+          row.forEach(item => {
+            if (item.spacer) {
+              const sp = document.createElement('div');
+              sp.className = item.spacer;
+              rowDiv.appendChild(sp);
+            } else {
+              totalKeyCount++;
+              const keyEl = document.createElement('div');
+              keyEl.className = `key-cap ${item.w}`;
+              keyEl.dataset.code = item.code;
+              keyEl.textContent = item.label;
+              rowDiv.appendChild(keyEl);
+            }
+          });
+          target.appendChild(rowDiv);
+        });
+      };
+
+      buildRows(mainRows, mainContainer);
+      buildRows(navRows, navContainer);
+      document.getElementById('stat-total-keys').textContent = totalKeyCount;
+    }
+    renderKeyboard();
+
+    // 更新統計數字與多鍵清單 UI
+    function updateStatsUI() {
+      document.getElementById('stat-tested-count').textContent = testedKeys.size;
+      document.getElementById('stat-total-presses').textContent = totalPresses;
+      document.getElementById('stat-max-nkro').textContent = maxNkro;
+
+      document.getElementById('active-count').textContent = activeKeys.size;
+      const listEl = document.getElementById('active-keys-list');
+      if (activeKeys.size === 0) {
+        listEl.innerHTML = '<span class="text-xs text-slate-600 italic">無</span>';
+      } else {
+        listEl.innerHTML = Array.from(activeKeys.entries()).map(([code, label]) => 
+          `<span class="mono text-xs px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400 text-sky-200 font-bold">${label}</span>`
+        ).join('');
+      }
+    }
+
+    // 格式化顯示在畫布上的字元名稱
+    function getReadableKeyDisplay(e) {
+      if (e.key === ' ') return 'SPACE';
+      if (e.key.length === 1) return e.key;
+      const map = {
+        Escape: 'ESC', Tab: 'TAB', CapsLock: 'CAPS', Shift: 'SHIFT',
+        Control: 'CTRL', Alt: 'ALT', Meta: 'WIN', Enter: 'ENTER',
+        Backspace: 'BKSP', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+        Delete: 'DEL', Insert: 'INS', Home: 'HOME', End: 'END', PageUp: 'PGUP', PageDown: 'PGDN'
+      };
+      return map[e.key] || e.key.toUpperCase();
+    }
+
+    // 監聽鍵盤按下 (支援多鍵同時觸發)
+    window.addEventListener('keydown', (e) => {
+      // 若正在輸入框打字則不攔截預設行為
+      if (document.activeElement.tagName === 'INPUT') return;
+      if (document.getElementById('login-screen').classList.contains('hidden') === false) return;
+
+      e.preventDefault(); // 防止 Tab / F1~F12 / Space 捲動頁面
+
+      const code = e.code;
+      const displayChar = getReadableKeyDisplay(e);
+
+      // 亮起虛擬鍵盤燈號
+      const keyEl = document.querySelector(`[data-code="${code}"]`);
+      if (keyEl) {
+        keyEl.classList.add('active', 'tested');
+      }
+
+      // 更新畫布（打下一個字自動抹除上一個字，出現目前打的字）
+      const canvas = document.getElementById('live-char-canvas');
+      canvas.innerHTML = `<span class="char-pop inline-block text-sky-400 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">${displayChar}</span>`;
+      document.getElementById('key-code-badge').textContent = `Code: ${code}`;
+
+      // 處理初次按下 (排除長按重複觸發 repeat)
+      if (!e.repeat) {
+        activeKeys.set(code, displayChar);
+        testedKeys.add(code);
+        totalPresses++;
+        if (activeKeys.size > maxNkro) {
+          maxNkro = activeKeys.size;
+        }
+        updateStatsUI();
+
+        // 防抖即時儲存到 Firebase Realtime Database (停止打字 400ms 後立即寫入雲端)
+        clearTimeout(liveSyncTimer);
+        liveSyncTimer = setTimeout(() => {
+          syncLiveSessionToFirebase(displayChar);
+        }, 400);
+      }
+    });
+
+    // 監聽鍵盤放開
+    window.addEventListener('keyup', (e) => {
+      const code = e.code;
+      const keyEl = document.querySelector(`[data-code="${code}"]`);
+      if (keyEl) {
+        keyEl.classList.remove('active');
+      }
+      activeKeys.delete(code);
+      updateStatsUI();
+    });
+
+    // 視窗失焦時清除按住狀態
+    window.addEventListener('blur', () => {
+      document.querySelectorAll('.key-cap.active').forEach(el => el.classList.remove('active'));
+      activeKeys.clear();
+      updateStatsUI();
+    });
+
+    // 重置當前鍵盤測試狀態
+    window.resetCurrentKeyboard = () => {
+      document.querySelectorAll('.key-cap').forEach(el => el.classList.remove('active', 'tested'));
+      activeKeys.clear();
+      testedKeys.clear();
+      totalPresses = 0;
+      maxNkro = 0;
+      document.getElementById('live-char-canvas').innerHTML = '<span class="text-slate-600 text-2xl font-normal">請按任意鍵開始測試...</span>';
+      document.getElementById('key-code-badge').textContent = 'Code: --';
+      updateStatsUI();
+      syncLiveSessionToFirebase('');
+      showToast('已重置鍵盤測試狀態並同步雲端', 'info');
+    };
+
+    // ==================== 8. 儲存測試結果至歷史報表 (成功 / 失敗) ====================
+    window.recordFinalResult = async (resultStatus) => {
+      if (!currentUser) return;
+      if (totalPresses === 0) {
+        showToast('請先敲擊鍵盤進行測試后再判定結果！', 'error');
+        return;
+      }
+
+      const nowStr = formatDateTime();
+      const noteInput = document.getElementById('test-device-note');
+      const deviceNote = noteInput.value.trim() || '標準測試鍵盤';
+
+      const newRecord = {
+        createdAt: nowStr,
+        status: resultStatus, // '測試成功' 或 '測試失敗'
+        testedKeyCount: testedKeys.size,
+        totalKeyCount: Number(document.getElementById('stat-total-keys').textContent),
+        totalPresses: totalPresses,
+        maxNkro: maxNkro,
+        note: deviceNote,
+        operator: currentUser.email
+      };
+
+      try {
+        const historyListRef = ref(db, `users/${currentUser.uid}/testHistory`);
+        await push(historyListRef, newRecord);
+        updateLastSavedDisplay(nowStr);
+        showToast(`已紀錄「${resultStatus}」並即時儲存至雲端！`, resultStatus === '測試成功' ? 'success' : 'error');
+        
+        // 儲存後自動重置鍵盤準備下一把測試
+        noteInput.value = '';
+        resetCurrentKeyboard();
+      } catch (err) {
+        showToast('儲存失敗：' + err.message, 'error');
+      }
+    };
+
+    // 刪除單筆歷史紀錄
+    window.deleteHistoryItem = async (id) => {
+      if (!currentUser) return;
+      if (!confirm('確定要刪除這筆測試紀錄嗎？')) return;
+      try {
+        await remove(ref(db, `users/${currentUser.uid}/testHistory/${id}`));
+        updateLastSavedDisplay(formatDateTime());
+        showToast('已刪除該筆測試紀錄', 'info');
+      } catch (err) {
+        showToast('刪除失敗：' + err.message, 'error');
+      }
+    };
+
+    // 渲染頁面二歷史報表表格與摘要
+    function renderHistoryTable() {
+      const tbody = document.getElementById('history-tbody');
+      const total = historyRecords.length;
+      const passCount = historyRecords.filter(r => r.status === '測試成功').length;
+      const failCount = historyRecords.filter(r => r.status === '測試失敗').length;
+      const passRate = total > 0 ? ((passCount / total) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('summary-total').textContent = total;
+      document.getElementById('summary-pass').textContent = passCount;
+      document.getElementById('summary-fail').textContent = failCount;
+      document.getElementById('summary-rate').textContent = `${passRate}%`;
+      document.getElementById('report-generated-time').textContent = formatDateTime();
+
+      if (total === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-slate-500">目前尚無歷史測試紀錄，請至「頁面一」進行測試並判定結果。</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = historyRecords.map((item, idx) => {
+        const isPass = item.status === '測試成功';
+        const badgeClass = isPass
+          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
+          : 'bg-rose-500/15 text-rose-400 border border-rose-500/40';
+        const iconClass = isPass ? 'fa-circle-check' : 'fa-circle-xmark';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3.5 px-4 mono text-slate-400">${total - idx}</td>
+            <td class="py-3.5 px-4 mono text-slate-200">${item.createdAt}</td>
+            <td class="py-3.5 px-4">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${badgeClass}">
+                <i class="fa-solid ${iconClass}"></i>${item.status}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 mono text-sky-400 font-semibold">${item.testedKeyCount} / ${item.totalKeyCount || 87}</td>
+            <td class="py-3.5 px-4 mono text-slate-200">${item.totalPresses}</td>
+            <td class="py-3.5 px-4 mono text-amber-400">${item.maxNkro} 鍵</td>
+            <td class="py-3.5 px-4 text-slate-300">${item.note || '-'}</td>
+            <td class="py-3.5 px-4 text-right no-export">
+              <button onclick="deleteHistoryItem('${item.id}')" title="刪除此紀錄"
+                class="text-slate-500 hover:text-rose-400 p-1.5 rounded transition">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ==================== 分頁切換控制 ====================
+    window.switchTab = (tabName) => {
+      const pageTest = document.getElementById('page-test');
+      const pageHistory = document.getElementById('page-history');
+      const btnTest = document.getElementById('tab-btn-test');
+      const btnHistory = document.getElementById('tab-btn-history');
+
+      if (tabName === 'test') {
+        pageTest.classList.remove('hidden');
+        pageHistory.classList.add('hidden');
+        btnTest.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition bg-sky-600 text-white shadow';
+        btnHistory.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition text-slate-400 hover:text-white';
+      } else {
+        pageTest.classList.add('hidden');
+        pageHistory.classList.remove('hidden');
+        btnHistory.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition bg-sky-600 text-white shadow';
+        btnTest.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition text-slate-400 hover:text-white';
+        document.getElementById('report-generated-time').textContent = formatDateTime();
+      }
+    };
+
+    // ==================== 9. 頁面二一鍵匯出 (EXCEL / PDF / PNG) ====================
+    window.exportReport = async (format) => {
+      document.getElementById('report-generated-time').textContent = formatDateTime();
+      const timestampFile = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const fileName = `Keyboard_Test_Report_${timestampFile}`;
+
+      // 1. 匯出 EXCEL (.xlsx)
+      if (format === 'excel') {
+        if (historyRecords.length === 0) {
+          showToast('目前無資料可匯出 Excel', 'error');
+          return;
+        }
+        const rows = historyRecords.map((r, i) => ({
+          '序號': historyRecords.length - i,
+          '測試日期時間': r.createdAt,
+          '測試判定結果': r.status,
+          '已觸發鍵數': r.testedKeyCount,
+          '鍵盤總鍵數': r.totalKeyCount || 87,
+          '總敲擊次數': r.totalPresses,
+          '最大多鍵同時(NKRO)': r.maxNkro,
+          '鍵盤型號與備註': r.note || '',
+          '測試人員帳號': r.operator || ''
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "鍵盤測試歷史報表");
+        XLSX.writeFile(wb, `${fileName}.xlsx`);
+        showToast('已成功匯出 Excel 報表！', 'success');
+        return;
+      }
+
+      // 2. 匯出 PNG 或 PDF (擷取整個報表區域)
+      const captureArea = document.getElementById('export-capture-area');
+      const actionCols = document.querySelectorAll('.no-export');
+      
+      // 暫時隱藏「操作(刪除)」欄位讓匯出報表更美觀
+      actionCols.forEach(el => el.style.display = 'none');
+      showToast(`正在產生 ${format.toUpperCase()} 報表，請稍候...`, 'info');
+
+      try {
+        const canvas = await html2canvas(captureArea, {
+          scale: 2,
+          backgroundColor: '#0f172a',
+          useCORS: true
+        });
+
+        if (format === 'png') {
+          const link = document.createElement('a');
+          link.download = `${fileName}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast('已成功匯出 PNG 報表圖片！', 'success');
+        } else if (format === 'pdf') {
+          const { jsPDF } = window.jspdf;
+          const imgData = canvas.toDataURL('image/png');
+          const imgWidth = 210; // A4 寬度 (mm)
+          const pageHeight = 297; // A4 高度 (mm)
+          const imgHeight = (canvas.height * imgWidth) / canvas.width;
+          
+          const pdf = new jsPDF('p', 'mm', 'a4');
+          let heightLeft = imgHeight;
+          let position = 0;
+
+          pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+
+          // 若報表過長自動分頁
+          while (heightLeft > 0) {
+            position = heightLeft - imgHeight;
+            pdf.addPage();
+            pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+            heightLeft -= pageHeight;
+          }
+
+          pdf.save(`${fileName}.pdf`);
+          showToast('已成功匯出 PDF 報表！', 'success');
+        }
+      } catch (err) {
+        showToast(`匯出失敗：${err.message}`, 'error');
+      } finally {
+        // 恢復顯示操作欄位
+        actionCols.forEach(el => el.style.display = '');
+      }
+    };
+  </script>
+</body>
+</html>
